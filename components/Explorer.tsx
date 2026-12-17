@@ -55,9 +55,8 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
   const [failed, setFailed] = useState<{ key: string; msg: string } | null>(null);
   const [reachIdx, setReachIdx] = useState(2);
   const [focus, setFocus] = useState(0);
-  // "auto": closed on phones, open on desktop, until the person toggles it.
-  const [more, setMore] = useState<"auto" | "open" | "closed">("auto");
-  const isDesktop = () => window.matchMedia("(min-width: 1024px)").matches;
+  // Phones only: the details are always shown beside the map on desktop.
+  const [more, setMore] = useState(false);
   const [pad, setPad] = useState({ left: 0, top: 0 });
   const card = useRef<HTMLDivElement>(null);
   const reach = REACH[reachIdx];
@@ -133,7 +132,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
 
       <div
         ref={card}
-        className="absolute inset-x-2 top-2 z-20 flex max-h-[calc(100dvh-1rem)] flex-col rounded-xl bg-paper/95 shadow-[0_6px_30px_rgba(27,42,74,0.25)] backdrop-blur lg:inset-x-auto lg:top-4 lg:left-4 lg:max-h-[calc(100dvh-2rem)] lg:w-[400px]"
+        className="absolute inset-x-2 top-2 z-20 flex max-h-[calc(100dvh-1rem)] flex-col rounded-xl bg-paper/95 shadow-[0_6px_30px_rgba(27,42,74,0.25)] backdrop-blur lg:inset-x-auto lg:top-3 lg:left-3 lg:h-[calc(100dvh-1.5rem)] lg:max-h-none lg:w-[400px]"
       >
         {/* Controls don't scroll, so the chain dropdowns can hang below the card. */}
         <div className="shrink-0 px-3 pt-2.5 pb-3 lg:px-4 lg:pt-3 lg:pb-2">
@@ -149,22 +148,22 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
             <h1 className="hidden text-sm text-muted sm:block">Where regional chains overlap</h1>
           </div>
 
-          <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 lg:mt-3 lg:block lg:space-y-1.5">
+          <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 lg:mt-2.5 lg:block">
             <BrandPicker brands={brands} value={A} exclude={slugB} side="a" label="First chain" onChange={setSlugA} />
-            <div className="flex items-center gap-3">
-              <span className="hidden h-px flex-1 bg-rule lg:block" />
+            <div className="relative z-10 flex items-center gap-3 lg:-my-2 lg:justify-center">
+              
               <button
                 type="button"
                 onClick={() => {
                   setSlugA(slugB);
                   setSlugB(slugA);
                 }}
-                className="rounded-full border border-rule bg-white px-2 py-0.5 text-sm font-semibold text-muted hover:text-ink lg:px-3"
+                className="rounded-full border border-rule bg-white px-2 py-0.5 text-sm font-semibold text-muted hover:text-ink lg:px-2.5 lg:py-0 lg:text-xs lg:leading-5"
                 aria-label="Swap the two chains"
               >
                 vs.<span className="hidden lg:inline"> ⇅</span>
               </button>
-              <span className="hidden h-px flex-1 bg-rule lg:block" />
+              
             </div>
             <BrandPicker brands={brands} value={B} exclude={slugA} side="b" label="Second chain" onChange={setSlugB} />
           </div>
@@ -195,7 +194,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
             </ul>
           </nav>
 
-          <div className="mt-2 lg:mt-3">
+          <div className="mt-2">
             <label htmlFor="reach" className="flex items-baseline justify-between text-sm font-semibold">
               Territory around each location
               <span className="text-base font-black text-both">{reach} mi</span>
@@ -220,51 +219,63 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
 
           <button
             type="button"
-            onClick={() =>
-              setMore((m) => ((m === "auto" ? isDesktop() : m === "open") ? "closed" : "open"))
-            }
-            className="mt-2 w-full rounded-md border border-rule bg-white py-1 text-sm font-semibold"
+            onClick={() => setMore((m) => !m)}
+            aria-expanded={more}
+            className="mt-2 w-full rounded-md border border-rule bg-white py-1 text-sm font-semibold lg:hidden"
           >
-            {more === "open" && "Hide details"}
-            {more === "closed" && "Closest pair, states and more"}
-            {more === "auto" && (
-              <>
-                <span className="lg:hidden">Closest pair, states and more</span>
-                <span className="hidden lg:inline">Hide details</span>
-              </>
-            )}
+            {more ? "Hide details" : "Closest pair, states and more"}
           </button>
 
         </div>
 
         <div
           className={`${
-            more === "open" ? "block" : more === "closed" ? "hidden" : "hidden lg:block"
-          } min-h-0 space-y-6 overflow-y-auto border-t border-rule px-3 pt-4 pb-4 lg:px-4`}
+            more ? "block" : "hidden"
+          } min-h-0 space-y-6 overflow-y-auto border-t border-rule px-3 pt-4 pb-4 lg:flex lg:flex-1 lg:flex-col lg:space-y-3 lg:px-4 lg:pt-2.5 lg:pb-2.5`}
         >
+            {!ready && !error && (
+              // Same shape as the closest-pair block, so nothing shifts when the data arrives.
+              <div aria-hidden className="animate-pulse">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="h-4 w-24 rounded bg-rule lg:h-3.5" />
+                  <div className="h-6 w-32 rounded-md bg-rule" />
+                </div>
+                <div className="mt-2 h-3.5 w-full rounded bg-rule" />
+                <div className="mt-1.5 h-3.5 w-2/5 rounded bg-rule" />
+              </div>
+            )}
             {ready && (
               <div>
-                <h2 className="font-black">Closest pair</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-black lg:text-sm">Closest pair</h2>
+                  {closest && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // On phones the details cover the map, so fold them away first and let
+                        // the map frame the pair in the space that frees up.
+                        if (window.matchMedia("(min-width: 1024px)").matches) {
+                          setFocus((f) => f + 1);
+                        } else {
+                          setMore(false);
+                          setTimeout(() => setFocus((f) => f + 1), 60);
+                        }
+                      }}
+                      className="shrink-0 rounded-md bg-ink px-2.5 py-1 text-xs font-semibold text-white hover:bg-both"
+                    >
+                      Zoom to closest pair
+                    </button>
+                  )}
+                </div>
                 {closest ? (
                   <>
-                    <p className="mt-1 text-sm leading-snug">
+                    <p className="mt-1 text-sm leading-snug lg:mt-0.5">
                       <span className="font-black text-both">
                         {closest.miles < 0.1 ? "Next door" : `${closest.miles.toFixed(1)} mi apart`}
                       </span>
                       : the {nameA} in <span className="text-ca">{closest.a[2]}</span> and the {nameB} in{" "}
                       <span className="text-cb">{closest.b[2]}</span>.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        // Collapse the details first so the map frames the pair in the space it frees up.
-                        setMore("closed");
-                        setTimeout(() => setFocus((f) => f + 1), 60);
-                      }}
-                      className="mt-2 rounded-md bg-ink px-3 py-1.5 text-sm font-semibold text-white hover:bg-both"
-                    >
-                      Zoom to closest pair
-                    </button>
                   </>
                 ) : (
                   <p className="mt-1 text-sm text-muted">One of these chains has no locations in the data yet.</p>
@@ -273,22 +284,22 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
             )}
 
             <div>
-              <h2 className="font-black">States with both</h2>
+              <h2 className="font-black lg:text-sm">States with both</h2>
               {states.length ? (
-                <table className="mt-1 w-full text-sm">
+                <table className="mt-1 w-full text-sm lg:mt-0.5">
                   <thead>
                     <tr className="text-left text-muted">
-                      <th className="py-1 font-semibold">State</th>
-                      <th className="py-1 text-right font-semibold text-ca">{nameA}</th>
-                      <th className="py-1 text-right font-semibold text-cb">{nameB}</th>
+                      <th className="py-1 lg:py-0.5 font-semibold">State</th>
+                      <th className="py-1 lg:py-0.5 text-right font-semibold text-ca">{nameA}</th>
+                      <th className="py-1 lg:py-0.5 text-right font-semibold text-cb">{nameB}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {states.map((s) => (
                       <tr key={s} className="border-t border-rule">
-                        <td className="py-1 font-semibold">{s}</td>
-                        <td className="py-1 text-right">{fmt(A!.states[s])}</td>
-                        <td className="py-1 text-right">{fmt(B!.states[s])}</td>
+                        <td className="py-1 lg:py-0.5 font-semibold">{s}</td>
+                        <td className="py-1 lg:py-0.5 text-right">{fmt(A!.states[s])}</td>
+                        <td className="py-1 lg:py-0.5 text-right">{fmt(B!.states[s])}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -300,20 +311,17 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
               )}
             </div>
 
-            <footer className="text-xs leading-relaxed text-muted">
-              Locations come from{" "}
+            <footer className="text-xs leading-relaxed text-muted lg:mt-auto lg:leading-normal">
+              Locations from{" "}
               <a className="underline" href="https://www.alltheplaces.xyz/">
                 All the Places
+              </a>{" "}
+              (each chain’s store locator), updated monthly, last on {dataDate}. Well-known regional chains only: a
+              Wikipedia article, 25+ locations, 30 or fewer states. Made by{" "}
+              <a className="font-semibold text-ink underline" href="https://bsky.app/profile/mdevens.bsky.social">
+                Marc Devens
               </a>
-              , which collects them from each chain’s own store locator, and are refreshed monthly (current data from{" "}
-              {dataDate}). Some chains are missing or incomplete. ChainVenn includes well-known regional chains: ones with a Wikipedia article, at least 25 locations, and locations in 30 or fewer states.
-              <span className="mt-2 block">
-                Made by{" "}
-                <a className="font-semibold text-ink underline" href="https://bsky.app/profile/mdevens.bsky.social">
-                  Marc Devens
-                </a>
-                .
-              </span>
+              .
             </footer>
         </div>
       </div>

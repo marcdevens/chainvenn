@@ -59,7 +59,7 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
         {label}
       </label>
       <div
-        className={`flex items-center gap-2 rounded-lg border-2 bg-white px-2.5 py-1.5 lg:gap-3 lg:px-3 lg:py-2 ${
+        className={`flex items-center gap-2 rounded-lg border-2 bg-white px-2.5 py-1.5 lg:gap-3 lg:px-3 lg:py-1.5 ${
           side === "a" ? "border-ca/70" : "border-cb/70"
         } focus-within:border-ink`}
       >
@@ -75,7 +75,7 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
           aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-base font-extrabold tracking-tight outline-none placeholder:font-semibold placeholder:text-muted lg:text-xl"
+          className="min-w-0 flex-1 bg-transparent text-base font-extrabold tracking-tight outline-none placeholder:font-semibold placeholder:text-muted lg:text-lg"
           placeholder="Search chains"
           value={open ? query : (value?.name ?? "")}
           onFocus={(e) => {
