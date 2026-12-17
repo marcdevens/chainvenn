@@ -210,11 +210,6 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
               className="mt-1 w-full"
               aria-valuetext={`${reach} miles`}
             />
-            <div className="hidden justify-between text-xs text-muted lg:flex" aria-hidden>
-              {REACH.map((r) => (
-                <span key={r}>{r}</span>
-              ))}
-            </div>
           </div>
 
           <button
@@ -236,37 +231,15 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
             {!ready && !error && (
               // Same shape as the closest-pair block, so nothing shifts when the data arrives.
               <div aria-hidden className="animate-pulse">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="h-4 w-24 rounded bg-rule lg:h-3.5" />
-                  <div className="h-6 w-32 rounded-md bg-rule" />
-                </div>
+                <div className="h-4 w-24 rounded bg-rule lg:h-3.5" />
                 <div className="mt-2 h-3.5 w-full rounded bg-rule" />
                 <div className="mt-1.5 h-3.5 w-2/5 rounded bg-rule" />
+                <div className="mt-2 h-7 w-full rounded-md bg-rule lg:mt-1.5" />
               </div>
             )}
             {ready && (
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-black lg:text-sm">Closest pair</h2>
-                  {closest && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        // On phones the details cover the map, so fold them away first and let
-                        // the map frame the pair in the space that frees up.
-                        if (window.matchMedia("(min-width: 1024px)").matches) {
-                          setFocus((f) => f + 1);
-                        } else {
-                          setMore(false);
-                          setTimeout(() => setFocus((f) => f + 1), 60);
-                        }
-                      }}
-                      className="shrink-0 rounded-md bg-ink px-2.5 py-1 text-xs font-semibold text-white hover:bg-both"
-                    >
-                      Zoom to closest pair
-                    </button>
-                  )}
-                </div>
+                <h2 className="font-black lg:text-sm">Closest pair</h2>
                 {closest ? (
                   <>
                     <p className="mt-1 text-sm leading-snug lg:mt-0.5">
@@ -276,6 +249,26 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
                       : the {nameA} in <span className="text-ca">{closest.a[2]}</span> and the {nameB} in{" "}
                       <span className="text-cb">{closest.b[2]}</span>.
                     </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // On phones the details cover the map, so fold them away first and let
+                          // the map frame the pair in the space that frees up.
+                          if (window.matchMedia("(min-width: 1024px)").matches) {
+                            setFocus((f) => f + 1);
+                          } else {
+                            setMore(false);
+                            setTimeout(() => setFocus((f) => f + 1), 60);
+                          }
+                        }}
+                        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-rule bg-white py-1 text-sm font-semibold hover:border-ink lg:mt-1.5 lg:py-0.5"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                          <circle cx="11" cy="11" r="7" />
+                          <path d="M21 21l-4.5-4.5M8 11h6M11 8v6" />
+                        </svg>
+                        Zoom to closest pair
+                      </button>
                   </>
                 ) : (
                   <p className="mt-1 text-sm text-muted">One of these chains has no locations in the data yet.</p>
