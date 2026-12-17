@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Link preview images read chain data, the font and map shapes from disk.
+  outputFileTracingIncludes: {
+    "/**/opengraph-image*": ["./public/data/**/*", "./node_modules/@fontsource/overpass/files/overpass-latin-*-normal.woff"],
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -1,26 +1,40 @@
 @import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #eef2f4;     /* atlas sheet */
+  --ink: #1b2a4a;       /* road-atlas navy */
+  --muted: #5b6b85;
+  --rule: #cfd8e0;
+  --a: #c8102e;         /* stop-sign red */
+  --b: #1d5bbf;         /* interstate blue */
+  --both: #6a2c91;      /* where red and blue mix */
+  --sign: #f2c230;      /* caution yellow */
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-ca: var(--a);
+  --color-cb: var(--b);
+  --color-both: var(--both);
+  --color-sign: var(--sign);
+  --font-sans: var(--font-overpass);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html, body { background: var(--paper); color: var(--ink); }
+body { font-family: var(--font-overpass), system-ui, sans-serif; font-feature-settings: "tnum" 1; }
+
+@layer base {
+  :focus-visible { outline: 3px solid var(--sign); outline-offset: 2px; border-radius: 4px; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+input[type="range"] { accent-color: var(--both); }
+
+.maplibregl-popup-content { font-family: var(--font-overpass), sans-serif; color: var(--ink); padding: 8px 12px; border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 }

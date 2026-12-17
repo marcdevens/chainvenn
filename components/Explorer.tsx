@@ -1,0 +1,322 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { track } from "@vercel/analytics";
+import Link from "next/link";
+import BrandPicker from "./BrandPicker";
+import {
+  type Brand,
+  type Store,
+  computeOverlap,
+  computeTerritory,
+  fmt,
+  pairSlug,
+  sharedStates,
+} from "@/lib/overlap";
+
+const MapView = dynamic(() => import("./MapView"), {
+  ssr: false,
+  loading: () => <div className="absolute inset-0 bg-[#e9edf0]" />,
+});
+
+type Props = {
+  brands: Brand[];
+  initial: [string, string];
+  featured: [string, string][];
+  dataDate: string;
+};
+
+const cache = new Map<string, Promise<Store[]>>();
+function loadStores(slug: string) {
+  let p = cache.get(slug);
+  if (!p) {
+    p = fetch(`/data/brands/${slug}.json`).then((r) => {
+      if (!r.ok) throw new Error(`Couldn’t load locations for ${slug}`);
+      return r.json();
+    });
+    p.catch(() => cache.delete(slug));
+    cache.set(slug, p);
+  }
+  return p;
+}
+
+const REACH = [5, 10, 25, 50, 100];
+
+/** Shorter names for the rivalry buttons: "Whataburger vs. In-N-Out", not "... In-N-Out Burger". */
+const short = (name = "") =>
+  name.replace(/ (Burger|Chili|Shops|Farms|General Store|Coffee|Restaurant)$/, "");
+
+export default function Explorer({ brands, initial, featured, dataDate }: Props) {
+  const bySlug = useMemo(() => new Map(brands.map((b) => [b.slug, b])), [brands]);
+  const [slugA, setSlugA] = useState(initial[0]);
+  const [slugB, setSlugB] = useState(initial[1]);
+  const [stores, setStores] = useState<{ key: string; a: Store[]; b: Store[] } | null>(null);
+  const [failed, setFailed] = useState<{ key: string; msg: string } | null>(null);
+  const [reachIdx, setReachIdx] = useState(2);
+  const [focus, setFocus] = useState(0);
+  // "auto": closed on phones, open on desktop, until the person toggles it.
+  const [more, setMore] = useState<"auto" | "open" | "closed">("auto");
+  const isDesktop = () => window.matchMedia("(min-width: 1024px)").matches;
+  const [pad, setPad] = useState({ left: 0, top: 0 });
+  const card = useRef<HTMLDivElement>(null);
+  const reach = REACH[reachIdx];
+
+  const A = bySlug.get(slugA);
+  const B = bySlug.get(slugB);
+  const key = `${slugA}|${slugB}`;
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([loadStores(slugA), loadStores(slugB)])
+      .then(([a, b]) => live && setStores({ key, a, b }))
+      .catch((e) => live && setFailed({ key, msg: e.message }));
+    const url = `/${pairSlug(slugA, slugB)}`;
+    if (window.location.pathname !== url) {
+      window.history.replaceState(null, "", url);
+      // Matchups change the URL without a page load, so count them as their own event.
+      track("Compare", { pair: pairSlug(slugA, slugB) });
+    }
+    if (A && B) document.title = `${A.name} vs. ${B.name}: where they overlap | ChainVenn`;
+    return () => {
+      live = false;
+    };
+  }, [slugA, slugB]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tell the map how much of it the card covers, so it frames chains in the open area.
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      const wide = window.innerWidth >= 1024;
+      setPad(wide ? { left: r.right, top: 0 } : { left: 0, top: Math.min(r.bottom, window.innerHeight * 0.45) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const ready = stores?.key === key;
+  const error = failed?.key === key ? failed.msg : null;
+  const overlap = useMemo(() => (stores ? computeOverlap(stores.a, stores.b) : null), [stores]);
+  const territory = useMemo(() => (stores ? computeTerritory(stores.a, stores.b, reach) : null), [stores, reach]);
+  const states = A && B ? sharedStates(A, B) : [];
+  const closest = overlap?.closest ?? null;
+
+  const nameA = A?.name ?? "Chain A";
+  const nameB = B?.name ?? "Chain B";
+
+  return (
+    <div className="fixed inset-0 overflow-hidden">
+      <section aria-label={`Map of ${nameA} and ${nameB} territories`} className="absolute inset-0">
+        <MapView
+          a={ready ? stores!.a : []}
+          b={ready ? stores!.b : []}
+          nameA={nameA}
+          nameB={nameB}
+          territory={ready ? territory : null}
+          closest={ready ? closest : null}
+          focusClosest={focus}
+          padLeft={pad.left}
+          padTop={pad.top}
+        />
+      </section>
+
+      {(!ready || error) && (
+        <div
+          role={error ? "alert" : "status"}
+          className="absolute bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-sm shadow-md lg:left-[calc(50%+210px)]"
+        >
+          {error ? `${error}. Check your connection and pick the chain again.` : "Loading locations…"}
+        </div>
+      )}
+
+      <div
+        ref={card}
+        className="absolute inset-x-2 top-2 z-20 flex max-h-[calc(100dvh-1rem)] flex-col rounded-xl bg-paper/95 shadow-[0_6px_30px_rgba(27,42,74,0.25)] backdrop-blur lg:inset-x-auto lg:top-4 lg:left-4 lg:max-h-[calc(100dvh-2rem)] lg:w-[400px]"
+      >
+        {/* Controls don't scroll, so the chain dropdowns can hang below the card. */}
+        <div className="shrink-0 px-3 pt-2.5 pb-3 lg:px-4 lg:pt-3 lg:pb-2">
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/" className="inline-flex items-center gap-2 text-lg font-black tracking-tight">
+              <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden>
+                <circle cx="9" cy="9" r="8" fill="var(--a)" fillOpacity=".85" />
+                <circle cx="17" cy="9" r="8" fill="var(--b)" fillOpacity=".85" />
+                <path d="M13 2.1a8 8 0 0 1 0 13.8 8 8 0 0 1 0-13.8z" fill="var(--both)" />
+              </svg>
+              ChainVenn
+            </Link>
+            <h1 className="hidden text-sm text-muted sm:block">Where regional chains overlap</h1>
+          </div>
+
+          <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 lg:mt-3 lg:block lg:space-y-1.5">
+            <BrandPicker brands={brands} value={A} exclude={slugB} side="a" label="First chain" onChange={setSlugA} />
+            <div className="flex items-center gap-3">
+              <span className="hidden h-px flex-1 bg-rule lg:block" />
+              <button
+                type="button"
+                onClick={() => {
+                  setSlugA(slugB);
+                  setSlugB(slugA);
+                }}
+                className="rounded-full border border-rule bg-white px-2 py-0.5 text-sm font-semibold text-muted hover:text-ink lg:px-3"
+                aria-label="Swap the two chains"
+              >
+                vs.<span className="hidden lg:inline"> ⇅</span>
+              </button>
+              <span className="hidden h-px flex-1 bg-rule lg:block" />
+            </div>
+            <BrandPicker brands={brands} value={B} exclude={slugA} side="b" label="Second chain" onChange={setSlugB} />
+          </div>
+
+          <nav aria-label="Popular rivalries" className="-mx-3 mt-2 lg:-mx-4">
+            <ul className="flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] lg:px-4">
+              <li className="shrink-0 self-center text-sm font-semibold text-muted">Try</li>
+              {featured.map(([fa, fb]) => {
+                const active = fa === slugA && fb === slugB;
+                return (
+                  <li key={`${fa}-${fb}`} className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSlugA(fa);
+                        setSlugB(fb);
+                      }}
+                      aria-pressed={active}
+                      className={`rounded-full border px-2.5 py-0.5 text-sm whitespace-nowrap ${
+                        active ? "border-ink bg-ink text-white" : "border-rule bg-white hover:border-ink"
+                      }`}
+                    >
+                      {short(bySlug.get(fa)?.name)} vs. {short(bySlug.get(fb)?.name)}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+
+          <div className="mt-2 lg:mt-3">
+            <label htmlFor="reach" className="flex items-baseline justify-between text-sm font-semibold">
+              Territory around each location
+              <span className="text-base font-black text-both">{reach} mi</span>
+            </label>
+            <input
+              id="reach"
+              type="range"
+              min={0}
+              max={REACH.length - 1}
+              step={1}
+              value={reachIdx}
+              onChange={(e) => setReachIdx(Number(e.target.value))}
+              className="mt-1 w-full"
+              aria-valuetext={`${reach} miles`}
+            />
+            <div className="hidden justify-between text-xs text-muted lg:flex" aria-hidden>
+              {REACH.map((r) => (
+                <span key={r}>{r}</span>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setMore((m) => ((m === "auto" ? isDesktop() : m === "open") ? "closed" : "open"))
+            }
+            className="mt-2 w-full rounded-md border border-rule bg-white py-1 text-sm font-semibold"
+          >
+            {more === "open" && "Hide details"}
+            {more === "closed" && "Closest pair, states and more"}
+            {more === "auto" && (
+              <>
+                <span className="lg:hidden">Closest pair, states and more</span>
+                <span className="hidden lg:inline">Hide details</span>
+              </>
+            )}
+          </button>
+
+        </div>
+
+        <div
+          className={`${
+            more === "open" ? "block" : more === "closed" ? "hidden" : "hidden lg:block"
+          } min-h-0 space-y-6 overflow-y-auto border-t border-rule px-3 pt-4 pb-4 lg:px-4`}
+        >
+            {ready && (
+              <div>
+                <h2 className="font-black">Closest pair</h2>
+                {closest ? (
+                  <>
+                    <p className="mt-1 text-sm leading-snug">
+                      <span className="font-black text-both">
+                        {closest.miles < 0.1 ? "Next door" : `${closest.miles.toFixed(1)} mi apart`}
+                      </span>
+                      : the {nameA} in <span className="text-ca">{closest.a[2]}</span> and the {nameB} in{" "}
+                      <span className="text-cb">{closest.b[2]}</span>.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // Collapse the details first so the map frames the pair in the space it frees up.
+                        setMore("closed");
+                        setTimeout(() => setFocus((f) => f + 1), 60);
+                      }}
+                      className="mt-2 rounded-md bg-ink px-3 py-1.5 text-sm font-semibold text-white hover:bg-both"
+                    >
+                      Zoom to closest pair
+                    </button>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-muted">One of these chains has no locations in the data yet.</p>
+                )}
+              </div>
+            )}
+
+            <div>
+              <h2 className="font-black">States with both</h2>
+              {states.length ? (
+                <table className="mt-1 w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-muted">
+                      <th className="py-1 font-semibold">State</th>
+                      <th className="py-1 text-right font-semibold text-ca">{nameA}</th>
+                      <th className="py-1 text-right font-semibold text-cb">{nameB}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {states.map((s) => (
+                      <tr key={s} className="border-t border-rule">
+                        <td className="py-1 font-semibold">{s}</td>
+                        <td className="py-1 text-right">{fmt(A!.states[s])}</td>
+                        <td className="py-1 text-right">{fmt(B!.states[s])}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="mt-1 text-sm text-muted">
+                  None. {nameA} and {nameB} never share a state.
+                </p>
+              )}
+            </div>
+
+            <footer className="text-xs leading-relaxed text-muted">
+              Locations come from{" "}
+              <a className="underline" href="https://www.alltheplaces.xyz/">
+                All the Places
+              </a>
+              , which collects them from each chain’s own store locator, and are refreshed monthly (current data from{" "}
+              {dataDate}). Some chains are missing or incomplete. ChainVenn includes well-known regional chains: ones with a Wikipedia article, at least 25 locations, and locations in 30 or fewer states.
+              <span className="mt-2 block">
+                Made by{" "}
+                <a className="font-semibold text-ink underline" href="https://bsky.app/profile/mdevens.bsky.social">
+                  Marc Devens
+                </a>
+                .
+              </span>
+            </footer>
+        </div>
+      </div>
+    </div>
+  );
+}

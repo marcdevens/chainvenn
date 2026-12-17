@@ -1,36 +1,27 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ChainVenn
 
-## Getting Started
+See where two regional chains overlap. Pick any two (Wawa and Sheetz, Whataburger and In-N-Out) and the map shades each chain's territory, with the shared ground in purple.
 
-First, run the development server:
+Live at [chainvenn.marcdevens.com](https://chainvenn.marcdevens.com).
+
+## How it works
+
+- **Data:** [All the Places](https://www.alltheplaces.xyz/) (CC0), which collects locations from each chain's own store locator. `pipeline/build_data.py` reads the latest weekly run, keeps well-known regional chains (an English Wikipedia article, at least 25 US locations, 30 or fewer states, food/coffee/gas/grocery-type categories), dedupes locations within about 100 m, and writes one small JSON file per chain to `public/data/`.
+- **Territory:** each location is buffered by the chosen radius using H3 hexagons (`lib/overlap.ts`); overlap is where both chains' hexes meet.
+- **Map:** MapLibre GL with OpenFreeMap tiles, restyled in `lib/mapLayers.ts`.
+- **Link previews:** `app/[pair]/opengraph-image.tsx` draws each matchup on a US map.
+
+## Running it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Refresh the data by hand (stdlib Python, about a minute):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run data
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+A GitHub Action (`.github/workflows/refresh-data.yml`) does this on the 1st of each month and commits the result, which redeploys the site.
