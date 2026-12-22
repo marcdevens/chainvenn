@@ -13,6 +13,7 @@ import {
   fmt,
   pairSlug,
   sharedStates,
+  statesLabel,
 } from "@/lib/overlap";
 
 const MapView = dynamic(() => import("./MapView"), {
@@ -22,7 +23,8 @@ const MapView = dynamic(() => import("./MapView"), {
 
 type Props = {
   brands: Brand[];
-  initial: [string, string];
+  /** The second chain is null when one chain is shown on its own. */
+  initial: [string, string | null];
   featured: [string, string][];
   dataDate: string;
 };
@@ -62,21 +64,35 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
   const reach = REACH[reachIdx];
 
   const A = bySlug.get(slugA);
-  const B = bySlug.get(slugB);
-  const key = `${slugA}|${slugB}`;
+  const B = slugB ? bySlug.get(slugB) : undefined;
+  const key = `${slugA}|${slugB ?? ""}`;
+
+  // Chains to compare with: hand-picked rivals first, then the ones sharing the most ground.
+  const suggested = useMemo(() => {
+    const rivals = featured.flatMap(([a, b]) => (a === slugA ? [b] : b === slugA ? [a] : []));
+    return [...new Set([...rivals, ...(A?.near ?? [])])].filter((s) => bySlug.has(s)).slice(0, 4);
+  }, [featured, slugA, A, bySlug]);
+
+  const clearA = () => {
+    if (!slugB) return;
+    setSlugA(slugB);
+    setSlugB(null);
+  };
 
   useEffect(() => {
     let live = true;
-    Promise.all([loadStores(slugA), loadStores(slugB)])
+    Promise.all([loadStores(slugA), slugB ? loadStores(slugB) : []])
       .then(([a, b]) => live && setStores({ key, a, b }))
       .catch((e) => live && setFailed({ key, msg: e.message }));
     const url = `/${pairSlug(slugA, slugB)}`;
     if (window.location.pathname !== url) {
       window.history.replaceState(null, "", url);
       // Matchups change the URL without a page load, so count them as their own event.
-      track("Compare", { pair: pairSlug(slugA, slugB) });
+      if (slugB) track("Compare", { pair: pairSlug(slugA, slugB) });
+      else track("Single chain", { chain: slugA });
     }
     if (A && B) document.title = `${A.name} vs. ${B.name}: where they overlap | ChainVenn`;
+    else if (A) document.title = `${A.name} locations map | ChainVenn`;
     return () => {
       live = false;
     };
@@ -107,7 +123,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
 
   return (
     <div className="fixed inset-0 overflow-hidden">
-      <section aria-label={`Map of ${nameA} and ${nameB} territories`} className="absolute inset-0">
+      <section aria-label={slugB ? `Map of ${nameA} and ${nameB} territories` : `Map of ${nameA} territory`} className="absolute inset-0">
         <MapView
           a={ready ? stores!.a : []}
           b={ready ? stores!.b : []}
@@ -149,26 +165,47 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
           </div>
 
           <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 lg:mt-2.5 lg:block">
-            <BrandPicker brands={brands} value={A} exclude={slugB} side="a" label="First chain" onChange={setSlugA} />
+            <BrandPicker brands={brands} value={A} exclude={slugB ?? undefined} side="a" label="First chain" onChange={setSlugA} onClear={slugB ? clearA : undefined} />
             <div className="relative z-10 flex items-center gap-3 lg:-my-2 lg:justify-center">
               
               <button
                 type="button"
+                disabled={!slugB}
                 onClick={() => {
+                  if (!slugB) return;
                   setSlugA(slugB);
                   setSlugB(slugA);
                 }}
-                className="rounded-full border border-rule bg-white px-2 py-0.5 text-sm font-semibold text-muted hover:text-ink lg:px-2.5 lg:py-0 lg:text-xs lg:leading-5"
+                className="rounded-full border border-rule bg-white px-2 py-0.5 text-sm font-semibold text-muted enabled:hover:text-ink lg:px-2.5 lg:py-0 lg:text-xs lg:leading-5"
                 aria-label="Swap the two chains"
               >
-                vs.<span className="hidden lg:inline"> ⇅</span>
+                vs.{slugB && <span className="hidden lg:inline"> ⇅</span>}
               </button>
               
             </div>
-            <BrandPicker brands={brands} value={B} exclude={slugA} side="b" label="Second chain" onChange={setSlugB} />
+            <BrandPicker brands={brands} value={B} exclude={slugA} side="b" label="Second chain" onChange={setSlugB} onClear={() => setSlugB(null)} suggested={suggested} />
           </div>
 
-          <nav aria-label="Popular rivalries" className="-mx-3 mt-2 lg:-mx-4">
+          {/* Phones hide the details, so the suggested matchups take the rivalries' place here. */}
+          {!slugB && (
+            <div className="-mx-3 mt-2 lg:hidden">
+              <ul aria-label={`Chains to compare with ${nameA}`} className="flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
+                <li className="shrink-0 self-center text-sm font-semibold text-muted">Compare with</li>
+                {suggested.map((s) => (
+                  <li key={s} className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSlugB(s)}
+                      className="rounded-full border border-rule bg-white px-2.5 py-0.5 text-sm whitespace-nowrap hover:border-ink"
+                    >
+                      {short(bySlug.get(s)?.name)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <nav aria-label="Popular rivalries" className={`-mx-3 mt-2 lg:-mx-4 ${slugB ? "" : "hidden lg:block"}`}>
             <ul className="flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] lg:px-4">
               <li className="shrink-0 self-center text-sm font-semibold text-muted">Try</li>
               {featured.map(([fa, fb]) => {
@@ -218,7 +255,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
             aria-expanded={more}
             className="mt-2 w-full rounded-md border border-rule bg-white py-1 text-sm font-semibold lg:hidden"
           >
-            {more ? "Hide details" : "Closest pair, states and more"}
+            {more ? "Hide details" : slugB ? "Closest pair, states and more" : "Locations by state"}
           </button>
 
         </div>
@@ -228,7 +265,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
             more ? "block" : "hidden"
           } min-h-0 space-y-6 overflow-y-auto border-t border-rule px-3 pt-4 pb-4 lg:flex lg:flex-1 lg:flex-col lg:space-y-3 lg:px-4 lg:pt-2.5 lg:pb-2.5`}
         >
-            {!ready && !error && (
+            {slugB && !ready && !error && (
               // Same shape as the closest-pair block, so nothing shifts when the data arrives.
               <div aria-hidden className="animate-pulse">
                 <div className="h-4 w-24 rounded bg-rule lg:h-3.5" />
@@ -237,7 +274,26 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
                 <div className="mt-2 h-7 w-full rounded-md bg-rule lg:mt-1.5" />
               </div>
             )}
-            {ready && (
+            {!slugB && suggested.length > 0 && (
+              <div className="hidden lg:block">
+                <h2 className="text-sm font-black">Best matches</h2>
+                <ul className="mt-1.5 space-y-1">
+                  {suggested.map((s) => (
+                    <li key={s}>
+                      <button
+                        type="button"
+                        onClick={() => setSlugB(s)}
+                        className="flex w-full items-center justify-between gap-3 rounded-md border border-rule bg-white px-2.5 py-1 text-left text-sm hover:border-ink"
+                      >
+                        <span className="min-w-0 truncate font-semibold">{bySlug.get(s)!.name}</span>
+                        <span className="shrink-0 font-semibold text-both">Compare</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {slugB && ready && (
               <div>
                 <h2 className="font-black lg:text-sm">Closest pair</h2>
                 {closest ? (
@@ -276,6 +332,34 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
               </div>
             )}
 
+            {!slugB && A && (
+              <div>
+                <h2 className="font-black lg:text-sm">Locations by state</h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  {fmt(A.count)} in {statesLabel(A)}
+                </p>
+                <table className="mt-1 w-full text-sm">
+                  <thead className="sr-only">
+                    <tr>
+                      <th>State</th>
+                      <th>{nameA} locations</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(A.states)
+                      .sort((x, y) => y[1] - x[1])
+                      .map(([s, n]) => (
+                        <tr key={s} className="border-t border-rule">
+                          <td className="py-1 font-semibold lg:py-0.5">{s}</td>
+                          <td className="py-1 text-right lg:py-0.5">{fmt(n)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {slugB && (
             <div>
               <h2 className="font-black lg:text-sm">States with both</h2>
               {states.length ? (
@@ -303,6 +387,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
                 </p>
               )}
             </div>
+            )}
 
             <footer className="text-xs leading-relaxed text-muted lg:mt-auto lg:leading-normal">
               Locations from{" "}

@@ -11,11 +11,15 @@ type Props = {
   side: "a" | "b";
   label: string;
   onChange: (slug: string) => void;
+  /** Shows an × that empties the box. */
+  onClear?: () => void;
+  /** Slugs to list first, before the person types. */
+  suggested?: string[];
 };
 
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
 
-export default function BrandPicker({ brands, value, exclude, side, label, onChange }: Props) {
+export default function BrandPicker({ brands, value, exclude, side, label, onChange, onClear, suggested }: Props) {
   const [query, setQuery] = useState("");
   // Until the person types, the box shows the chosen chain's name (selected,
   // so typing replaces it) and the list isn't filtered by it.
@@ -28,7 +32,10 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
   const options = useMemo(() => {
     const q = typed ? norm(query) : "";
     const pool = brands.filter((b) => b.slug !== exclude);
-    if (!q) return pool;
+    if (!q) {
+      const top = (suggested ?? []).flatMap((s) => pool.find((b) => b.slug === s) ?? []);
+      return [...top, ...pool.filter((b) => !top.includes(b))];
+    }
     const starts: Brand[] = [];
     const contains: Brand[] = [];
     for (const b of pool) {
@@ -37,7 +44,8 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
       else if (n.includes(q)) contains.push(b);
     }
     return [...starts, ...contains];
-  }, [brands, query, typed, exclude]);
+  }, [brands, query, typed, exclude, suggested]);
+  const topCount = typed && query ? 0 : (suggested?.length ?? 0);
 
   const close = () => {
     setQuery("");
@@ -59,11 +67,11 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
         {label}
       </label>
       <div
-        className={`flex items-center gap-2 rounded-lg border-2 bg-white px-2.5 py-1.5 lg:gap-3 lg:px-3 lg:py-1.5 ${
+        className={`flex items-center gap-1 rounded-lg border-2 bg-white px-2 py-1.5 lg:gap-3 lg:px-3 lg:py-1.5 ${
           side === "a" ? "border-ca/70" : "border-cb/70"
-        } focus-within:border-ink`}
+        } ${value ? "" : "border-dashed"} focus-within:border-ink`}
       >
-        <span aria-hidden className={`size-3 shrink-0 rounded-full lg:size-4 ${color}`} />
+        <span aria-hidden className={`hidden size-4 shrink-0 rounded-full lg:block ${color}`} />
         <input
           ref={inputRef}
           size={1}
@@ -76,7 +84,7 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
           autoComplete="off"
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-base font-extrabold tracking-tight outline-none placeholder:font-semibold placeholder:text-muted lg:text-lg"
-          placeholder="Search chains"
+          placeholder={open ? "Search chains" : "Compare with…"}
           value={open ? query : (value?.name ?? "")}
           onFocus={(e) => {
             setQuery(value?.name ?? "");
@@ -112,6 +120,18 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
         {value && !open && (
           <span className="hidden shrink-0 text-sm text-muted lg:inline">{fmt(value.count)} locations</span>
         )}
+        {value && !open && onClear && (
+          <button
+            type="button"
+            onClick={onClear}
+            aria-label={`Remove ${value.name}`}
+            className="-mr-1 grid size-6 lg:-mr-1.5 lg:size-7 shrink-0 place-items-center rounded text-muted hover:bg-paper hover:text-ink"
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M2 2l8 8M10 2l-8 8" />
+            </svg>
+          </button>
+        )}
       </div>
       {open && (
         <ul
@@ -121,7 +141,7 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
         >
           {options.length > 0 && (
             <li aria-hidden className="flex justify-between px-3 pt-1 pb-0.5 text-xs text-muted">
-              <span>Chain</span>
+              <span>{topCount ? "Best matches" : "Chain"}</span>
               <span>Locations</span>
             </li>
           )}
@@ -143,7 +163,7 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
               onMouseEnter={() => setActive(i)}
               className={`flex cursor-pointer items-baseline justify-between gap-3 px-3 py-1.5 ${
                 i === active ? "bg-paper" : ""
-              }`}
+              } ${topCount && i === topCount ? "mt-1 border-t border-rule" : ""}`}
             >
               <span className="min-w-0 truncate font-semibold">{b.name}</span>
               <span className="shrink-0 text-sm text-muted tabular-nums">{fmt(b.count)}</span>

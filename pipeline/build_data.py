@@ -12,6 +12,7 @@ Standard library only, so it runs anywhere Python 3.10+ does.
 """
 from __future__ import annotations
 
+import argparse
 import concurrent.futures as cf
 import json
 import re
@@ -25,6 +26,9 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from neighbors import add_neighbors  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "public" / "data"
 STATES_FILE = Path(__file__).resolve().parent / "us-states.json"
@@ -34,6 +38,7 @@ UA = {"User-Agent": "ChainVenn data builder"}
 
 MAX_STATES = 30          # "regional" = present in at most this many states
 MIN_STORES = 25          # ignore tiny brands
+MAX_DAMAGED = 0.05       # reject a run if more than this share of known chains shrank badly
 
 # Chains people would recognize: those with an English Wikipedia article
 # (checked through each brand's Wikidata ID), plus a few known misses where
@@ -263,8 +268,26 @@ def with_enwiki(qids: list[str]) -> set[str] | None:
     return found
 
 
+def damaged(old: list[dict], new: list[dict]) -> list[str]:
+    """Chains from the last build that vanished or lost over a fifth of their locations."""
+    count = {r["slug"]: r["count"] for r in new}
+    return [r["slug"] for r in old if count.get(r["slug"], 0) < 0.8 * r["count"]]
+
+
 def main():
+    global OUT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run", help="All the Places run id to use instead of the newest")
+    ap.add_argument("--out", type=Path, default=OUT, help="where to write the data")
+    ap.add_argument("--force", action="store_true", help="accept the run even if many chains shrank")
+    args = ap.parse_args()
+    OUT = args.out
+    published = ROOT / "public" / "data" / "brands.json"
+    previous = json.loads(published.read_text()) if published.exists() else []
+
     runs = json.loads(get(HISTORY_URL))
+    if args.run:
+        runs = runs[: next(i for i, x in enumerate(runs) if x["run_id"] == args.run) + 1]
     run = runs[-1]
     url = run["output_url"]
     print(f"run {run['run_id']} ({run['spiders']} spiders)", flush=True)
@@ -348,10 +371,13 @@ def main():
                     if not st:
                         continue
                 key = p.get("brand:wikidata") or f"name:{brand.lower()}"
-                b = brands.setdefault(key, {"names": defaultdict(int), "cats": defaultdict(int), "wikidata": p.get("brand:wikidata"),
+                b = brands.setdefault(key, {"names": defaultdict(int), "cats": defaultdict(int), "foods": defaultdict(int), "wikidata": p.get("brand:wikidata"),
                                             "spiders": set()})
                 b["names"][brand] += 1
                 b["cats"][cat] += 1
+                for food in str(p.get("cuisine") or "").lower().split(";"):
+                    if food.strip():
+                        b["foods"][food.strip()] += 1
                 b["spiders"].add(name.rsplit("/", 1)[-1][:-8])
                 cell = (round(x / DEDUPE_DEG), round(y / DEDUPE_DEG))
                 if cell not in points[key]:
@@ -384,6 +410,7 @@ def main():
             "slug": slug, "name": name, "count": len(pts),
             "states": dict(sorted(states.items(), key=lambda kv: -kv[1])),
             "category": max(b["cats"].items(), key=lambda kv: kv[1])[0],
+            "cuisine": sorted(f for f, n in b["foods"].items() if n >= sum(b["cats"].values()) / 2),
             "wikidata": b["wikidata"],
         })
 
@@ -395,7 +422,15 @@ def main():
         index = [r for r in index if r not in drop]
         print(f"  dropped {len(drop)} brands without a Wikipedia article", flush=True)
 
+    # Some upstream runs come out half-finished. Fail rather than publish one:
+    # the refresh workflow then commits nothing and the site keeps its data.
+    bad = damaged(previous, index)
+    print(f"  {len(bad)} of {len(previous)} known chains vanished or shrank by over 20%: {', '.join(bad[:30])}", flush=True)
+    if previous and len(bad) > MAX_DAMAGED * len(previous) and not args.force:
+        sys.exit("This run looks incomplete; not using it. Try an earlier one with --run, or --force to accept it.")
+
     index.sort(key=lambda r: (-r["count"], r["name"]))
+    add_neighbors(index, OUT)
     (OUT / "brands.json").write_text(json.dumps(index, separators=(",", ":")))
     (OUT / "meta.json").write_text(json.dumps({
         "run_id": run["run_id"], "run_end": run.get("end_time"),

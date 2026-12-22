@@ -7,6 +7,7 @@ Live at [chainvenn.marcdevens.com](https://chainvenn.marcdevens.com).
 ## How it works
 
 - **Data:** [All the Places](https://www.alltheplaces.xyz/) (CC0), which collects locations from each chain's own store locator. `pipeline/build_data.py` reads the latest weekly run, keeps well-known regional chains (an English Wikipedia article, at least 25 US locations, 30 or fewer states, food/coffee/gas/grocery-type categories), dedupes locations within about 100 m, and writes one small JSON file per chain to `public/data/`.
+- **Suggested matchups:** `pipeline/neighbors.py` picks each chain's best comparisons: similar chains whose locations are mostly within 25 miles of each other, in both directions. Hand-picked rivalries in `lib/data.ts` come first.
 - **Territory:** each location is buffered by the chosen radius using H3 hexagons (`lib/overlap.ts`); overlap is where both chains' hexes meet.
 - **Map:** MapLibre GL with OpenFreeMap tiles, restyled in `lib/mapLayers.ts`.
 - **Link previews:** `app/[pair]/opengraph-image.tsx` draws each matchup on a US map.
@@ -24,4 +25,4 @@ Refresh the data by hand (stdlib Python, about a minute):
 npm run data
 ```
 
-A GitHub Action (`.github/workflows/refresh-data.yml`) does this on the 1st of each month and commits the result, which redeploys the site.
+A GitHub Action (`.github/workflows/refresh-data.yml`) does this on the 1st of each month and commits the result, which redeploys the site. If more than 5% of known chains vanish or lose over a fifth of their locations, the build rejects that run as incomplete and the site keeps its current data.

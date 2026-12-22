@@ -4,10 +4,13 @@ import { parsePair } from "@/lib/overlap";
 
 export const size = OG_SIZE;
 export const contentType = "image/png";
-export const alt = "Two regional chains' locations on a map of the US";
+export const alt = "Regional chain locations on a map of the US";
 
 export default async function Image({ params }: { params: Promise<{ pair: string }> }) {
-  const p = parsePair((await params).pair);
+  const { pair } = await params;
+  const only = getBrand(pair);
+  if (only) return renderMatchup(only, null);
+  const p = parsePair(pair);
   const a = p && getBrand(p[0]);
   const b = p && getBrand(p[1]);
   const [da, db] = ["wawa", "sheetz"].map((s) => getBrand(s)!);

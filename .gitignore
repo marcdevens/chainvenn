@@ -46,3 +46,6 @@ next-env.d.ts
 # local tooling
 /.claude/
 __pycache__/
+
+# iCloud conflict copies ("wawa 2.json"); real data files never have spaces
+/public/data/**/* *.json

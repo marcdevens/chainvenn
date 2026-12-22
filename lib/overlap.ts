@@ -14,6 +14,8 @@ export type Brand = {
   states: Record<string, number>;
   category: string;
   wikidata: string | null;
+  /** Best chains to compare with, best first (see pipeline/neighbors.py). */
+  near: string[];
 };
 
 /** [lon, lat, "City, ST"] */
@@ -153,8 +155,15 @@ export function sharedStates(a: Brand, b: Brand): string[] {
     .sort((x, y) => a.states[y] + b.states[y] - (a.states[x] + b.states[x]));
 }
 
-export function pairSlug(a: string, b: string) {
-  return `${a}-vs-${b}`;
+/** "13 states", "13 states and DC" */
+export function statesLabel(b: Brand): string {
+  const n = Object.keys(b.states).filter((s) => s !== "DC").length;
+  return `${n} state${n === 1 ? "" : "s"}${"DC" in b.states ? " and DC" : ""}`;
+}
+
+/** The path for a matchup, or for one chain on its own. */
+export function pairSlug(a: string, b: string | null) {
+  return b ? `${a}-vs-${b}` : a;
 }
 
 export function parsePair(pair: string): [string, string] | null {

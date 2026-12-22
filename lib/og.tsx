@@ -5,7 +5,7 @@ import { geoAlbersUsa, geoPath } from "d3-geo";
 import { mesh } from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
 import statesAlbers from "us-atlas/states-albers-10m.json";
-import { type Brand, type Store, computeOverlap, sharedStates } from "./overlap";
+import { type Brand, type Store, computeOverlap, fmt, sharedStates, statesLabel } from "./overlap";
 
 export const OG_SIZE = { width: 1200, height: 630 };
 
@@ -35,20 +35,22 @@ function dots(list: Store[], color: string, keep: (i: number) => boolean, opacit
 // Same rule as the live map's default: 25-mile territories that touch.
 const NEAR_MI = 50;
 
-/** The link preview: both chains' footprints on a US map, with the matchup name. */
 // Title size that keeps the longest word of a chain's name inside the 370px column.
 function nameSize(name: string) {
   const longest = Math.max(...name.split(/\s+/).map((w) => w.length));
   return Math.min(name.length > 14 ? 52 : 66, Math.floor(370 / (0.62 * longest)));
 }
 
-export async function renderMatchup(a: Brand, b: Brand) {
-  const [sa, sb, f800, f400] = await Promise.all([stores(a.slug), stores(b.slug), font(900), font(400)]);
-  const shared = sharedStates(a, b).length;
+/** The link preview: one or two chains' footprints on a US map, with their names. */
+export async function renderMatchup(a: Brand, b: Brand | null) {
+  const [sa, sb, f800, f400] = await Promise.all([stores(a.slug), b ? stores(b.slug) : [], font(900), font(400)]);
+  const shared = b ? sharedStates(a, b).length : 0;
   const { aDist, bDist } = computeOverlap(sa, sb);
   const alone = (d: Float64Array) => (i: number) => d[i] > NEAR_MI;
   const near = (d: Float64Array) => (i: number) => d[i] <= NEAR_MI;
-  const caption = shared
+  const caption = !b
+    ? `${fmt(a.count)} locations in ${statesLabel(a)}`
+    : shared
     ? `Both in ${shared} state${shared === 1 ? "" : "s"}`
     : "Never in the same state";
 
@@ -66,8 +68,8 @@ export async function renderMatchup(a: Brand, b: Brand) {
           </div>
           <div style={{ display: "flex", flexDirection: "column", fontWeight: 900, lineHeight: 1.02 }}>
             <span style={{ fontSize: nameSize(a.name), color: "#c8102e" }}>{a.name}</span>
-            <span style={{ fontSize: 30, color: "#5b6b85", margin: "10px 0" }}>vs.</span>
-            <span style={{ fontSize: nameSize(b.name), color: "#1d5bbf" }}>{b.name}</span>
+            {b && <span style={{ fontSize: 30, color: "#5b6b85", margin: "10px 0" }}>vs.</span>}
+            {b && <span style={{ fontSize: nameSize(b.name), color: "#1d5bbf" }}>{b.name}</span>}
           </div>
           <div style={{ display: "flex", fontSize: 28, fontWeight: 400, color: "#5b6b85" }}>{caption}</div>
         </div>
