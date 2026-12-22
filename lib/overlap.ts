@@ -147,6 +147,14 @@ export function countWithin(dist: Float64Array, radius: number): number {
   return n;
 }
 
+/** Two default 25-mile territories touch when their locations are this close. */
+const MEET_MI = 50;
+
+/** The locations of both chains where they meet: each one near the other chain. Empty if they never do. */
+export function meetingArea(a: Store[], b: Store[], o: Overlap): Store[] {
+  return [...a.filter((_, i) => o.aDist[i] <= MEET_MI), ...b.filter((_, i) => o.bDist[i] <= MEET_MI)];
+}
+
 export function sharedStates(a: Brand, b: Brand): string[] {
   return Object.keys(a.states)
     .filter((s) => s in b.states)

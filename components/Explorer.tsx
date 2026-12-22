@@ -12,6 +12,7 @@ import {
   computeOverlap,
   computeTerritory,
   fmt,
+  meetingArea,
   pairSlug,
   sharedStates,
   statesLabel,
@@ -115,6 +116,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
   const ready = stores?.key === key;
   const error = failed?.key === key ? failed.msg : null;
   const overlap = useMemo(() => (stores ? computeOverlap(stores.a, stores.b) : null), [stores]);
+  const meet = useMemo(() => (stores && overlap ? meetingArea(stores.a, stores.b, overlap) : []), [stores, overlap]);
   const territory = useMemo(() => (stores ? computeTerritory(stores.a, stores.b, reach) : null), [stores, reach]);
   const states = A && B ? sharedStates(A, B) : [];
   const closest = overlap?.closest ?? null;
@@ -128,6 +130,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
         <MapView
           a={ready ? stores!.a : []}
           b={ready ? stores!.b : []}
+          meet={ready ? meet : []}
           nameA={nameA}
           nameB={nameB}
           territory={ready ? territory : null}

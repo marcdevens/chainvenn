@@ -59,6 +59,9 @@ CATEGORIES = [
                  ("shop", "greengrocer"), ("shop", "wholesale")]),
 ]
 
+# Outdated or oddly punctuated names in the source data, by slug.
+NAMES = {"bojangles": "Bojangles", "zaxbys": "Zaxbys", "which-wich": "Which Wich"}
+
 # Brands that match a fun category but aren't the kind of chain people mean:
 # banks with cafes, big-box stores, and gas-pump brands with no store identity.
 EXCLUDE = {
@@ -398,6 +401,7 @@ def main():
         slug = slugify(name) or slugify(key)
         if slug in EXCLUDE:
             continue
+        name = NAMES.get(slug, name)
         if slug in used:
             slug = f"{slug}-{slugify(b['wikidata'] or key)}"
         used.add(slug)

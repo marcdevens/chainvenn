@@ -17,6 +17,8 @@ const MAX_BOUNDS: LngLatBoundsLike = [[-175, -5], [-25, 78]];
 type Props = {
   a: Store[];
   b: Store[];
+  /** where the two chains meet; the map opens on this area */
+  meet: Store[];
   nameA: string;
   nameB: string;
   territory: Territory | null;
@@ -72,7 +74,9 @@ export default function MapView(props: Props) {
   const frame = (animate: boolean) => {
     const m = map.current;
     if (!m) return;
-    const bb = boundsOf([...latest.current.a, ...latest.current.b]);
+    // Open where the chains meet; show everything if they don't, or for one chain.
+    const { a, b, meet } = latest.current;
+    const bb = boundsOf(meet.length ? meet : [...a, ...b]);
     if (bb) m.fitBounds(bb, { padding: padding(), maxZoom: 8, duration: animate ? 800 : 0 });
   };
 
@@ -131,7 +135,7 @@ export default function MapView(props: Props) {
     fitMinZoom();
   }, [props.padLeft, props.padTop]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // New chains: redraw and frame both.
+  // New chains: redraw and frame them.
   useEffect(() => {
     sync();
     if (ready.current) frame(true);
