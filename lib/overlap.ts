@@ -14,8 +14,6 @@ export type Brand = {
   states: Record<string, number>;
   category: string;
   wikidata: string | null;
-  /** Best chains to compare with, best first (see pipeline/neighbors.py). */
-  near: string[];
 };
 
 /** [lon, lat, "City, ST"] */

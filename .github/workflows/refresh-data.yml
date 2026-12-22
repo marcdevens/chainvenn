@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   refresh:
@@ -29,4 +30,20 @@ jobs:
           else
             git commit -m "Refresh chain data ($(jq -r .run_id public/data/meta.json))"
             git push
+          fi
+      - name: List chains that need a hand-picked match
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Chains to match"
+          python3 -I pipeline/matches.py > review.md
+          open=$(gh issue list --state open --limit 200 --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -s review.md ]; then
+            if [ -n "$open" ]; then
+              gh issue edit "$open" --body-file review.md
+            else
+              gh issue create --title "$title" --body-file review.md --assignee "$GITHUB_REPOSITORY_OWNER"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Every chain has a match."
           fi

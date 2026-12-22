@@ -46,6 +46,7 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
     return [...starts, ...contains];
   }, [brands, query, typed, exclude, suggested]);
   const topCount = typed && query ? 0 : (suggested?.length ?? 0);
+  const topLabel = topCount === 1 ? "Closest match" : "Closest matches";
 
   const close = () => {
     setQuery("");
@@ -141,7 +142,7 @@ export default function BrandPicker({ brands, value, exclude, side, label, onCha
         >
           {options.length > 0 && (
             <li aria-hidden className="flex justify-between px-3 pt-1 pb-0.5 text-xs text-muted">
-              <span>{topCount ? "Best matches" : "Chain"}</span>
+              <span>{topCount ? topLabel : "Chain"}</span>
               <span>Locations</span>
             </li>
           )}

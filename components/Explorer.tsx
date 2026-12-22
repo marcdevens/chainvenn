@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { track } from "@vercel/analytics";
 import Link from "next/link";
 import BrandPicker from "./BrandPicker";
+import matches from "@/lib/matches.json";
 import {
   type Brand,
   type Store,
@@ -67,11 +68,11 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
   const B = slugB ? bySlug.get(slugB) : undefined;
   const key = `${slugA}|${slugB ?? ""}`;
 
-  // Chains to compare with: hand-picked rivals first, then the ones sharing the most ground.
-  const suggested = useMemo(() => {
-    const rivals = featured.flatMap(([a, b]) => (a === slugA ? [b] : b === slugA ? [a] : []));
-    return [...new Set([...rivals, ...(A?.near ?? [])])].filter((s) => bySlug.has(s)).slice(0, 4);
-  }, [featured, slugA, A, bySlug]);
+  // Hand-picked, closest match first (see lib/matches.json).
+  const suggested = useMemo(
+    () => ((matches as Record<string, string[]>)[slugA] ?? []).filter((s) => bySlug.has(s)),
+    [slugA, bySlug],
+  );
 
   const clearA = () => {
     if (!slugB) return;
@@ -187,7 +188,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
           </div>
 
           {/* Phones hide the details, so the suggested matchups take the rivalries' place here. */}
-          {!slugB && (
+          {!slugB && suggested.length > 0 && (
             <div className="-mx-3 mt-2 lg:hidden">
               <ul aria-label={`Chains to compare with ${nameA}`} className="flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
                 <li className="shrink-0 self-center text-sm font-semibold text-muted">Compare with</li>
@@ -205,7 +206,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
               </ul>
             </div>
           )}
-          <nav aria-label="Popular rivalries" className={`-mx-3 mt-2 lg:-mx-4 ${slugB ? "" : "hidden lg:block"}`}>
+          <nav aria-label="Popular rivalries" className={`-mx-3 mt-2 lg:-mx-4 ${slugB || !suggested.length ? "" : "hidden lg:block"}`}>
             <ul className="flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] lg:px-4">
               <li className="shrink-0 self-center text-sm font-semibold text-muted">Try</li>
               {featured.map(([fa, fb]) => {
@@ -276,7 +277,7 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
             )}
             {!slugB && suggested.length > 0 && (
               <div className="hidden lg:block">
-                <h2 className="text-sm font-black">Best matches</h2>
+                <h2 className="text-sm font-black">{suggested.length === 1 ? "Closest match" : "Closest matches"}</h2>
                 <ul className="mt-1.5 space-y-1">
                   {suggested.map((s) => (
                     <li key={s}>

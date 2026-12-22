@@ -26,9 +26,6 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from neighbors import add_neighbors  # noqa: E402
-
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "public" / "data"
 STATES_FILE = Path(__file__).resolve().parent / "us-states.json"
@@ -430,7 +427,6 @@ def main():
         sys.exit("This run looks incomplete; not using it. Try an earlier one with --run, or --force to accept it.")
 
     index.sort(key=lambda r: (-r["count"], r["name"]))
-    add_neighbors(index, OUT)
     (OUT / "brands.json").write_text(json.dumps(index, separators=(",", ":")))
     (OUT / "meta.json").write_text(json.dumps({
         "run_id": run["run_id"], "run_end": run.get("end_time"),
