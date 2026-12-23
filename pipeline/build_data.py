@@ -6,6 +6,8 @@ range requests, keeps US locations, groups them by brand, dedupes, and writes:
 
   public/data/brands.json          list of regional brands with counts/states
   public/data/brands/<slug>.json   [[lon, lat, "City, ST"], ...] per brand
+  public/data/addresses/<slug>.json  [["123 Main St", "08540"], ...] in the same
+                                     order, or 0 where the address is unknown
   public/data/meta.json            run id + build time
 
 Standard library only, so it runs anywhere Python 3.10+ does.
@@ -15,6 +17,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import json
+import math
 import re
 import struct
 import sys
@@ -42,6 +45,7 @@ MAX_DAMAGED = 0.05       # reject a run if more than this share of known chains 
 # the store data links to a different Wikidata item than the article does.
 ALWAYS_INCLUDE = {"checkers", "rallys", "mapco", "eggs-up-grill", "nekter-juice-bar"}
 MAX_SPIDER_BYTES = 40_000_000  # skip huge national/global spiders
+MAX_OUTSIDE_MI = 10      # drop a location plotted farther than this outside its own state
 DEDUPE_DEG = 0.001       # ~100 m grid for collapsing duplicate points
 
 # Only "fun" places: food, drink, convenience/gas and groceries. Each store is
@@ -116,8 +120,16 @@ def get(url: str, rng: tuple[int, int] | None = None, tries: int = 4) -> bytes:
 # ---------------------------------------------------------------- remote zip
 def zip_listing(url: str):
     """Return [(name, header_offset, compressed_size, method)] from the central directory."""
-    total = int(urllib.request.urlopen(
-        urllib.request.Request(url, headers={**UA, "Range": "bytes=0-0"})).headers["Content-Range"].split("/")[1])
+    for i in range(5):
+        req = urllib.request.Request(url, headers={**UA, "Range": "bytes=0-0"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            size = resp.headers["Content-Range"]
+        if size:
+            break
+        time.sleep(2 ** i)  # the server now and then ignores the range
+    else:
+        raise RuntimeError(f"no partial downloads from {url}")
+    total = int(size.split("/")[1])
     tail = get(url, (total - 65_536 - 22, total - 1))
     eocd = tail.rfind(b"PK\x05\x06")
     cd_size, cd_off = struct.unpack("<II", tail[eocd + 12:eocd + 20])
@@ -208,6 +220,25 @@ def state_at(x, y, polys):
     return None
 
 
+def miles_outside(x, y, state, polys) -> float:
+    """How far a point is from the state it claims to be in; 0 if inside."""
+    kx, ky = 69.17 * math.cos(math.radians(y)), 69.0
+    best = math.inf
+    for code, _, rings in polys:
+        if code != state:
+            continue
+        ring = rings[0]
+        if in_ring(x, y, ring):
+            return 0.0
+        for (ax, ay), (bx, by) in zip(ring, ring[1:]):
+            ax, ay, bx, by = (ax - x) * kx, (ay - y) * ky, (bx - x) * kx, (by - y) * ky
+            dx, dy = bx - ax, by - ay
+            length = dx * dx + dy * dy
+            t = max(0.0, min(1.0, -(ax * dx + ay * dy) / length)) if length else 0.0
+            best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
 def norm_state(v):
     if not v:
         return None
@@ -246,6 +277,35 @@ def category(p: dict) -> str | None:
 
 def titlecase(s: str) -> str:
     return s.title() if s and (s.islower() or s.isupper()) else s
+
+
+def street_address(p: dict) -> str:
+    """The street line of a location's address, or "" if the source has none."""
+    s = p.get("addr:street_address") or ""
+    if not s and p.get("addr:street"):
+        s = f"{p.get('addr:housenumber') or ''} {p['addr:street']}"
+    if not s:
+        # Some only publish one long line: keep its first part if it starts with a house number.
+        first = str(p.get("addr:full") or "").split(",")[0]
+        s = first if re.match(r"\d", first.strip()) else ""
+    s = re.sub(r"\s+", " ", str(s)).strip(" ,")
+    s = re.sub(r"^(\d+), ", r"\1 ", s)  # "2515, White Bear Avenue"
+    if s.isupper() or s.islower():
+        s = re.sub(r"[A-Za-z0-9']+", lambda m: m[0].capitalize(), s.lower())
+        s = re.sub(r"\b(Nw|Ne|Sw|Se|Us|Fm|Sr|Cr)\b", lambda m: m[0].upper(), s)
+    s = re.sub(r"(\d)(St|Nd|Rd|Th)\b", lambda m: m[1] + m[2].lower(), s)  # "4Th St"
+    return re.sub(r"\b[A-Z][a-z]-\d+[a-z]?\b", lambda m: m[0].upper(), s)  # "Ny-17m"
+
+
+def zip_code(p: dict) -> str:
+    m = re.match(r"\s*(\d{5})(?!\d)", str(p.get("addr:postcode") or ""))
+    # A few sources repeat the house number as the ZIP.
+    return m[1] if m and not street_address(p).startswith(m[1]) else ""
+
+
+def is_test(p: dict) -> bool:
+    """Placeholder entries some chains leave in their store locator."""
+    return (p.get("addr:city") or "").strip().lower() == "test" or "test location" in street_address(p).lower()
 
 
 def with_enwiki(qids: list[str]) -> set[str] | None:
@@ -370,6 +430,8 @@ def main():
                     st = state_at(x, y, polys)
                     if not st:
                         continue
+                if is_test(p):
+                    continue
                 key = p.get("brand:wikidata") or f"name:{brand.lower()}"
                 b = brands.setdefault(key, {"names": defaultdict(int), "cats": defaultdict(int), "foods": defaultdict(int), "wikidata": p.get("brand:wikidata"),
                                             "spiders": set()})
@@ -382,16 +444,24 @@ def main():
                 cell = (round(x / DEDUPE_DEG), round(y / DEDUPE_DEG))
                 if cell not in points[key]:
                     city = titlecase((p.get("addr:city") or "").strip())
-                    points[key][cell] = [round(x, 5), round(y, 5), f"{city}, {st}" if city else st, st]
+                    points[key][cell] = [round(x, 5), round(y, 5), f"{city}, {st}" if city else st, st,
+                                         street_address(p), zip_code(p)]
 
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "brands").mkdir(exist_ok=True)
-    for old in (OUT / "brands").glob("*.json"):
-        old.unlink()
+    for folder in ("brands", "addresses"):
+        (OUT / folder).mkdir(exist_ok=True)
+        for old in (OUT / folder).glob("*.json"):
+            old.unlink()
 
-    index, used = [], set()
+    index, used, misplaced = [], set(), 0
     for key, b in brands.items():
         pts = list(points[key].values())
+        if len(pts) < MIN_STORES:
+            continue
+        # Typos in a store locator put some locations in the sea or across the country.
+        placed = [pt for pt in pts if miles_outside(pt[0], pt[1], pt[3], polys) <= MAX_OUTSIDE_MI]
+        misplaced += len(pts) - len(placed)
+        pts = placed
         states = defaultdict(int)
         for pt in pts:
             states[pt[3]] += 1
@@ -407,6 +477,8 @@ def main():
         used.add(slug)
         (OUT / "brands" / f"{slug}.json").write_text(
             json.dumps([pt[:3] for pt in pts], separators=(",", ":")))
+        (OUT / "addresses" / f"{slug}.json").write_text(
+            json.dumps([pt[4:6] if pt[4] else 0 for pt in pts], separators=(",", ":"), ensure_ascii=False))
         index.append({
             "slug": slug, "name": name, "count": len(pts),
             "states": dict(sorted(states.items(), key=lambda kv: -kv[1])),
@@ -415,11 +487,13 @@ def main():
             "wikidata": b["wikidata"],
         })
 
+    print(f"  dropped {misplaced} locations plotted outside their own state", flush=True)
     known = with_enwiki(sorted({r["wikidata"] for r in index if r["wikidata"]}))
     if known is not None:
         drop = [r for r in index if r["wikidata"] not in known and r["slug"] not in ALWAYS_INCLUDE]
         for r in drop:
-            (OUT / "brands" / f"{r['slug']}.json").unlink(missing_ok=True)
+            for folder in ("brands", "addresses"):
+                (OUT / folder / f"{r['slug']}.json").unlink(missing_ok=True)
         index = [r for r in index if r not in drop]
         print(f"  dropped {len(drop)} brands without a Wikipedia article", flush=True)
 

@@ -6,7 +6,7 @@ Live at [chainvenn.marcdevens.com](https://chainvenn.marcdevens.com).
 
 ## How it works
 
-- **Data:** [All the Places](https://www.alltheplaces.xyz/) (CC0), which collects locations from each chain's own store locator. `pipeline/build_data.py` reads the latest weekly run, keeps well-known regional chains (an English Wikipedia article, at least 25 US locations, 30 or fewer states, food/coffee/gas/grocery-type categories), dedupes locations within about 100 m, and writes one small JSON file per chain to `public/data/`.
+- **Data:** [All the Places](https://www.alltheplaces.xyz/) (CC0), which collects locations from each chain's own store locator. `pipeline/build_data.py` reads the latest weekly run, keeps well-known regional chains (an English Wikipedia article, at least 25 US locations, 30 or fewer states, food/coffee/gas/grocery-type categories), dedupes locations within about 100 m, and writes one small JSON file per chain to `public/data/`. Street addresses go in separate files (`public/data/addresses/`) that load only when someone taps a location. Locations plotted more than 10 miles outside the state in their address are dropped as typos.
 - **Suggested matchups:** `lib/matches.json`, picked by hand: up to three chains for each one, closest first, by kind of chain and then region. `[]` means nothing fits. After each refresh, `pipeline/matches.py` lists new chains that need a match (and matches that stopped making sense) in a GitHub issue; until someone adds an entry, the site just shows no suggestion.
 - **Territory:** each location is buffered by the chosen radius using H3 hexagons (`lib/overlap.ts`); overlap is where both chains' hexes meet.
 - **Map:** MapLibre GL with OpenFreeMap tiles, restyled in `lib/mapLayers.ts`.

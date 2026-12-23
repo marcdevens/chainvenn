@@ -125,14 +125,14 @@ export function setChainData(m: MlMap, { a, b, territory, closest }: ChainData) 
   (m.getSource("terr-a") as GeoJSONSource).setData(fc(territory?.a ?? null));
   (m.getSource("terr-b") as GeoJSONSource).setData(fc(territory?.b ?? null));
   (m.getSource("terr-both") as GeoJSONSource).setData(fc(territory?.both ?? null));
-  const pt = (s: Store, side: string): GeoJSON.Feature => ({
+  const pt = (s: Store, side: string, i: number): GeoJSON.Feature => ({
     type: "Feature",
     geometry: { type: "Point", coordinates: [s[0], s[1]] },
-    properties: { side, place: s[2] },
+    properties: { side, place: s[2], i },
   });
   (m.getSource("stores") as GeoJSONSource).setData({
     type: "FeatureCollection",
-    features: [...a.map((s) => pt(s, "a")), ...b.map((s) => pt(s, "b"))],
+    features: [...a.map((s, i) => pt(s, "a", i)), ...b.map((s, i) => pt(s, "b", i))],
   });
   (m.getSource("closest") as GeoJSONSource).setData(
     fc(closest ? { type: "LineString", coordinates: [closest.a.slice(0, 2), closest.b.slice(0, 2)] as number[][] } : null),

@@ -131,6 +131,8 @@ export default function Explorer({ brands, initial, featured, dataDate }: Props)
           a={ready ? stores!.a : []}
           b={ready ? stores!.b : []}
           meet={ready ? meet : []}
+          slugA={slugA}
+          slugB={slugB}
           nameA={nameA}
           nameB={nameB}
           territory={ready ? territory : null}

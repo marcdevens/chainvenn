@@ -19,6 +19,8 @@ type Props = {
   b: Store[];
   /** where the two chains meet; the map opens on this area */
   meet: Store[];
+  slugA: string;
+  slugB: string | null;
   nameA: string;
   nameB: string;
   territory: Territory | null;
@@ -114,12 +116,21 @@ export default function MapView(props: Props) {
     m.on("click", "stores", (e: MapLayerMouseEvent) => {
       const f = e.features?.[0];
       if (!f) return;
-      const { nameA, nameB } = latest.current;
-      const name = f.properties.side === "a" ? nameA : nameB;
-      new maplibregl.Popup({ closeButton: false, offset: 8 })
-        .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
-        .setHTML(`<strong>${escapeHtml(name)}</strong><br>${escapeHtml(f.properties.place ?? "")}`)
+      const { nameA, nameB, slugA, slugB } = latest.current;
+      const first = f.properties.side === "a";
+      const name = first ? nameA : nameB;
+      const place: string = f.properties.place ?? "";
+      const at = (f.geometry as GeoJSON.Point).coordinates as [number, number];
+      const popup = new maplibregl.Popup({ closeButton: false, offset: 8 })
+        .setLngLat(at)
+        .setHTML(popupHtml(name, place, at, null))
         .addTo(m);
+      // Addresses load on the first tap, so they never slow down the map itself.
+      const slug = first ? slugA : slugB;
+      if (slug)
+        loadAddresses(slug)
+          .then((all) => popup.isOpen() && popup.setHTML(popupHtml(name, place, at, all[f.properties.i] || null)))
+          .catch(() => {}); // the city link still works
     });
     m.on("mouseenter", "stores", () => (m.getCanvas().style.cursor = "pointer"));
     m.on("mouseleave", "stores", () => (m.getCanvas().style.cursor = ""));
@@ -162,6 +173,35 @@ export default function MapView(props: Props) {
       <div ref={el} className="h-full w-full" />
     </div>
   );
+}
+
+/** [street, ZIP] for each location, in the same order as the location file; 0 if unknown. */
+type Address = [string, string];
+const addresses = new Map<string, Promise<(Address | 0)[]>>();
+function loadAddresses(slug: string) {
+  let p = addresses.get(slug);
+  if (!p) {
+    p = fetch(`/data/addresses/${slug}.json`).then((r) => {
+      if (!r.ok) throw new Error(`No addresses for ${slug}`);
+      return r.json();
+    });
+    p.catch(() => addresses.delete(slug));
+    addresses.set(slug, p);
+  }
+  return p;
+}
+
+/** Name plus address; the address opens the place in Google Maps. */
+function popupHtml(name: string, place: string, [lon, lat]: [number, number], address: Address | null) {
+  const cityLine = address?.[1] ? `${place} ${address[1]}` : place;
+  const lines = address ? [address[0], cityLine] : [cityLine];
+  // Without a full address, look for the chain right where the dot is.
+  const url = address && (address[1] || place.includes(","))
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([name, ...lines].join(", "))}`
+    : `https://www.google.com/maps/search/${encodeURIComponent(name)}/@${lat.toFixed(5)},${lon.toFixed(5)},16z`;
+  return `<strong>${escapeHtml(name)}</strong><br><a class="underline" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${lines
+    .map(escapeHtml)
+    .join("<br>")}</a>`;
 }
 
 function escapeHtml(s: string) {
